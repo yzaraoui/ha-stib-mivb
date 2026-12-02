@@ -166,13 +166,18 @@ A custom card that lists several lines in one table, sorted by next arrival, wit
 
 ```yaml
 type: custom:stib-mivb-card
-title: Madou
+title: STIB Station Madou
+show_stop: true
 show_due_at: true
 time_format: 24
-show_messages: true
+show_type: true
 entities:
-  - sensor.line_2_madou_simonis
-  - sensor.line_6_madou_roi_baudouin
+  - entity: sensor.madou_line_2_madou_simonis
+  - entity: sensor.madou_line_6_madou_roi_baudouin
+  - entity: sensor.madou_line_2_madou_elisabeth
+  - entity: sensor.madou_line_6_madou_elisabeth
+  - entity: sensor.madou_line_66_madou_gare_centrale
+  - entity: sensor.madou_line_66_madou_peage
 ```
 
 Use the real entity IDs from **Developer Tools → States** (filter on `sensor.line_`). Colors and icons are taken from the sensors' `line_color`, `line_text_color` and `line_type` attributes.
