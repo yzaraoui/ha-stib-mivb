@@ -179,7 +179,7 @@ entities:
   - entity: sensor.madou_line_66_madou_gare_centrale
   - entity: sensor.madou_line_66_madou_peage
 ```
-
+![STIB MIVB Station Madout](card1.png)
 Use the real entity IDs from **Developer Tools → States** (filter on `sensor.line_`). Colors and icons are taken from the sensors' `line_color`, `line_text_color` and `line_type` attributes.
 
 **Card options**
