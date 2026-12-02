@@ -8,8 +8,7 @@ Check also  https://github.com/arszagi/hacs-stib_mivb
 
 Monitor real-time bus/tram/metro waiting times from the **Brussels public transport network (STIB/MIVB)** directly in Home Assistant.
 
-> Based on [danito/hacs-stib-mivb](https://github.com/danito/hacs-stib-mivb). This version adds line colors and types, service messages, a direction attribute and a ready-made Lovelace card.
-
+> Based on [danito/hacs-stib-mivb](https://github.com/danito/hacs-stib-mivb). This version adds line colors and types, service messages, a direction attribute and a ready-made Lovelace card. The card is an adaptation of [Emilv2/stib-mivb-card](https://github.com/Emilv2/stib-mivb-card), rewritten for the sensors of this integration.
 ---
 
 ## What's included
