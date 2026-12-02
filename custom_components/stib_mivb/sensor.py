@@ -16,8 +16,12 @@ from .const import (
     ATTR_DESTINATION,
     ATTR_DIRECTION,
     ATTR_LATITUDE,
+    ATTR_LINE_COLOR,
     ATTR_LINE_ID,
+    ATTR_LINE_TEXT_COLOR,
+    ATTR_LINE_TYPE,
     ATTR_LONGITUDE,
+    ATTR_MESSAGES,
     ATTR_NEXT_PASSAGE,
     ATTR_POINT_IDS,
     ATTR_STOP_NAME_FR,
@@ -88,6 +92,7 @@ class StibMivbSensor(CoordinatorEntity[StibMivbCoordinator], SensorEntity):
         self._longitude = group.get("longitude")
 
         self._line_id: str = passage["line_id"]
+        self._direction: str | None = passage.get("direction")
         # Use canonical destinations for stable IDs; rt_dest for fallback display
         self._dest_fr: str = passage.get("dest_fr") or passage.get("rt_dest_fr", "")
         self._dest_nl: str = passage.get("dest_nl") or passage.get("rt_dest_nl", "")
@@ -157,6 +162,10 @@ class StibMivbSensor(CoordinatorEntity[StibMivbCoordinator], SensorEntity):
         next_passage_ts = p.get("next_passage")
         next_passage_minutes = self.coordinator.client._minutes_until(next_passage_ts)
 
+        client = self.coordinator.client
+        line_info = client.get_line_info(self._line_id)
+        messages = client.get_messages(self._line_id, self._point_ids, self._language)
+
         return {
             "current_passage": current_passage_ts,
             ATTR_NEXT_PASSAGE: next_passage_ts,
@@ -168,6 +177,11 @@ class StibMivbSensor(CoordinatorEntity[StibMivbCoordinator], SensorEntity):
             ATTR_DESTINATION: dest,
             ATTR_LINE_ID: self._line_id,
             ATTR_POINT_IDS: self._point_ids,
+            ATTR_DIRECTION: self._direction,
+            ATTR_LINE_COLOR: line_info.get("line_color"),
+            ATTR_LINE_TEXT_COLOR: line_info.get("line_text_color"),
+            ATTR_LINE_TYPE: line_info.get("line_type"),
+            ATTR_MESSAGES: messages,
         }
 
     @property

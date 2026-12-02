@@ -8,6 +8,21 @@ Check also  https://github.com/arszagi/hacs-stib_mivb
 
 Monitor real-time bus/tram/metro waiting times from the **Brussels public transport network (STIB/MIVB)** directly in Home Assistant.
 
+> Based on [danito/hacs-stib-mivb](https://github.com/danito/hacs-stib-mivb). This version adds line colors and types, service messages, a direction attribute and a ready-made Lovelace card.
+
+---
+
+## What's included
+
+This repository contains two parts that work together:
+
+| Part | Location | What it does |
+|---|---|---|
+| **Integration** | `custom_components/stib_mivb/` | Creates one sensor per line at each stop, with waiting times, line colors and types, and service messages. Installed with HACS. |
+| **Lovelace card** (`stib-mivb-card`) | `www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes and clock times, and service messages. Installed by hand, see [Lovelace card](#lovelace-card). |
+
+The card is optional. The sensors also work with any standard Home Assistant card.
+
 ---
 
 ## Features
@@ -16,7 +31,10 @@ Monitor real-time bus/tram/metro waiting times from the **Brussels public transp
 - ⏱️ **One sensor per line at each stop** — shows minutes until the next arrival  
 - 🔍 **Search stops by name** — type "forest" to find all stops containing that word  
 - 🌍 **French or Dutch** display language (chosen at setup)  
-- 📍 **Rich attributes** — coordinates, stop names in both languages, destination, platform IDs  
+- 📍 **Rich attributes** — coordinates, stop names in both languages, destination, direction, platform IDs, exact arrival times  
+- 🎨 **Line colors and types** — official STIB color, text color and type (tram / metro / bus) for every line  
+- 📢 **Service messages** — works, diversions and disruptions that affect the line at your stop  
+- 🗓️ **Lovelace card included** — line badges, due-in minutes, due-at clock times and messages  
 - 🔄 **Configurable polling interval** (default 30 s)  
 - ➕ **Add more stops at any time** via the integration options  
 - 🛑 **Short-turn proof** — sensor names always use the canonical end-of-line destination, not a temporary short-turn destination  
@@ -38,9 +56,13 @@ This integration requires a free API key from the STIB/MIVB open data portal.
 ## Installation via HACS
 
 1. Open **HACS → Integrations → ⋮ → Custom repositories**  
-2. Paste `https://github.com/danito/hacs-stib-mivb` and select category **Integration**  
+2. Paste `https://github.com/<your-username>/hacs-stib-mivb` and select category **Integration**  
 3. Click **Download**  
 4. Restart Home Assistant  
+
+HACS installs the **integration** only. To use the **`stib-mivb-card`** dashboard card, install it separately as described in [Lovelace card](#lovelace-card).
+
+> If you previously installed another STIB/MIVB integration that uses the same `stib_mivb` domain (for example the original `danito/hacs-stib-mivb`), remove it first. Two copies cannot be installed at the same time.
 
 ---
 
@@ -81,17 +103,41 @@ When a line is temporarily short-turning (e.g. line 54 terminating at WIELS inst
 
 | Attribute | Description |
 |---|---|
+| `current_passage` | ISO timestamp of the **next** vehicle (exact arrival time) |
 | `next_passage` | ISO timestamp of the **second** upcoming vehicle |
+| `next_passage_minutes` | Minutes until the second vehicle |
 | `latitude` / `longitude` | Stop GPS coordinates |
 | `stop_name_fr` | Stop name in French |
 | `stop_name_nl` | Stop name in Dutch |
 | `destination` | Current real-time destination (in your chosen language) |
+| `direction` | Direction of travel from the static timetable (`City` or `Suburb`); can be empty |
 | `line_id` | Line number |
 | `point_ids` | List of all physical platform IDs grouped under this stop |
+| `line_color` | Official line color as hex without `#` (e.g. `ED6C23`) |
+| `line_text_color` | Text color to use on that background, hex without `#` |
+| `line_type` | `tram`, `subway` or `bus` |
+| `messages` | List of service messages for this line at this stop, in your chosen language (empty list when there are none) |
+
+### Line colors and types
+
+Color, text color and type come from the `routes.txt` file of the STIB/MIVB GTFS feed (`route_color`, `route_text_color`, `route_type`: 0 = tram, 1 = metro, 3 = bus). They are matched to the sensor by line number.
+
+The GTFS feed is large, so it is downloaded **in the background** the first time the integration starts. Only the small line table is kept, in Home Assistant's `.storage/stib_mivb_line_info`, and it is refreshed once a week. If the download fails, the integration keeps working and the three attributes are simply empty (a previously saved table is reused if there is one).
+
+### Service messages
+
+Messages come from the STIB/MIVB `TravellersInformation` dataset and are refreshed every 5 minutes. A message is shown on a sensor when:
+
+- it names the sensor's **line**, and
+- it names one of the stop's **platforms** (suffix letters such as `A` or `F` in point IDs are ignored when comparing).
+
+A message that names only a line applies to that line at every stop. A message that names only a stop applies to every line at that stop. A message that names neither is treated as network-wide and is not shown. The message text follows the language you chose at setup (English text is used if a translation is missing).
 
 ---
 
-## Example Lovelace card
+## Lovelace card
+
+### Built-in entities card
 
 ```yaml
 type: entities
@@ -105,6 +151,62 @@ entities:
     icon: mdi:bus
 ```
 
+### STIB/MIVB card (`stib-mivb-card.js`)
+
+A custom card that lists several lines in one table, sorted by next arrival, with the official line colors, the metro/tram/bus icon, the minutes until the next two vehicles, their clock times and the service messages.
+
+**Install**
+
+1. Copy `www/stib-mivb-card.js` from this repository to `/config/www/stib-mivb-card.js` on your Home Assistant.  
+2. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**.  
+3. Enter `/local/stib-mivb-card.js` and choose type **JavaScript module**.  
+4. Reload the dashboard (Ctrl+Shift+R). If you replace the file later, add a version to the URL (for example `/local/stib-mivb-card.js?v=2`) so the browser does not use an old cached copy.  
+
+**Example**
+
+```yaml
+type: custom:stib-mivb-card
+title: Madou
+show_due_at: true
+time_format: 24
+show_messages: true
+entities:
+  - sensor.line_2_madou_simonis
+  - sensor.line_6_madou_roi_baudouin
+```
+
+Use the real entity IDs from **Developer Tools → States** (filter on `sensor.line_`). Colors and icons are taken from the sensors' `line_color`, `line_text_color` and `line_type` attributes.
+
+**Card options**
+
+| Option | Default | Description |
+|---|---|---|
+| `title` | — | Card title |
+| `entity` / `entities` | required | One sensor, or a list of sensors. Each item is an entity ID or an object (see below) |
+| `show_due_at` | `false` | Add a "Due at" column with clock times |
+| `time_format` | Home Assistant profile | `24` (23:59) or `12` (11:59 PM) for the "Due at" column |
+| `show_messages` | `false` | Show service messages under the table |
+| `show_stop` | `false` | Show the stop name under the destination (useful when mixing stops) |
+| `show_type` | `false` | Write "Type" above the icon column |
+| `show_icon` | `true` | Show the metro/tram/bus icon column |
+| `sort` | `true` | Sort rows by next arrival; `false` keeps your order |
+
+**Options per entity** (all optional)
+
+| Option | Description |
+|---|---|
+| `entity` | The sensor entity ID |
+| `type` | Override the icon: `bus`, `tram` or `subway` |
+| `color` | Override the badge color (hex, e.g. `F28A00`) |
+| `text_color` | Override the badge text color |
+| `line` | Override the line number shown in the badge |
+| `destination` | Override the destination text |
+
+**How the times are calculated**
+
+- **Due in**: the first value is the sensor state (minutes to the next vehicle). The second is computed in the browser from `next_passage`. The card has no timer of its own and refreshes when the sensors update, so values can lag by up to one polling interval.  
+- **Due at**: the first time is the sensor's `current_passage`; the second is `next_passage`. If `current_passage` is missing, the first time is estimated from the minutes and can be off by about a minute.  
+
 ---
 
 ## Data sources
@@ -112,6 +214,8 @@ entities:
 - **Static data** (stops, names, GPS): STIB/MIVB Open Data — `StopDetails` endpoint  
 - **Static timetable** (canonical destinations): STIB/MIVB Open Data — `stopsByLine` endpoint  
 - **Real-time data** (waiting times): STIB/MIVB Open Data — `WaitingTimes` endpoint  
+- **Service messages**: STIB/MIVB Open Data — `TravellersInformation` endpoint  
+- **Line colors and types**: STIB/MIVB GTFS static feed (`/api/gtfs/feed/stibmivb/static`, file `routes.txt`)  
 
 All endpoints require the `bmc-partner-key` header with your API key.
 
@@ -123,6 +227,31 @@ After setup, go to **Settings → Devices & Services → STIB/MIVB → Configure
 
 - Adjust the **polling interval**  
 - **Add additional stops** using the same name-search flow  
+
+---
+
+## Troubleshooting
+
+- **`line_color` / `line_type` are empty** — the GTFS download runs in the background after the first start and can take a moment. Check the log (filter on `stib_mivb`) for "Line info loaded" or "Could not load line colors/types". Enable debug logging with:
+
+  ```yaml
+  logger:
+    default: warning
+    logs:
+      custom_components.stib_mivb: debug
+  ```
+
+- **No messages on a card** — most stops have no active message. To list every sensor that currently has one, run this in **Developer Tools → Template**:
+
+  ```
+  {% for s in states.sensor if s.attributes.messages is defined and s.attributes.messages | length > 0 %}
+  {{ s.entity_id }}: {{ s.attributes.messages }}
+  {% endfor %}
+  ```
+
+- **The card shows `?`** — the entity ID in the card config does not exist; copy it from Developer Tools → States.  
+- **The card shows `–`** — the sensor is `unavailable` or `unknown`.  
+- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded; check the URL and type of the dashboard resource, then reload with Ctrl+Shift+R.  
 
 ---
 

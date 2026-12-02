@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import timedelta
 
 import aiohttp
@@ -10,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import StibMivbApiClient
@@ -24,6 +26,24 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor"]
+
+LINE_INFO_MAX_AGE = 7 * 24 * 3600  # re-download line colors/types weekly
+MESSAGES_REFRESH = 300  # seconds between service-message refreshes
+
+
+async def _async_load_line_info(hass: HomeAssistant, client: StibMivbApiClient) -> None:
+    """Load line colors/types, cached in .storage so the big GTFS zip is rare."""
+    store = Store(hass, 1, f"{DOMAIN}_line_info")
+    cached = await store.async_load() or {}
+    lines = cached.get("lines") or {}
+    if lines and time.time() - cached.get("saved", 0) < LINE_INFO_MAX_AGE:
+        client.line_info = lines
+        return
+    await client.load_line_info()
+    if client.line_info:
+        await store.async_save({"saved": time.time(), "lines": client.line_info})
+    elif lines:
+        client.line_info = lines  # download failed: keep the stale copy
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -43,6 +63,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 
     coordinator = StibMivbCoordinator(hass, client, entry, scan_interval)
+
+    # Line colors/types come from a large GTFS download: do it in the background
+    # so setup is not delayed.  Sensors pick the data up as soon as it is there.
+    entry.async_create_background_task(
+        hass, _async_load_line_info(hass, client), f"{DOMAIN}_line_info"
+    )
 
     # Build the static line skeleton before the first refresh so that sensors
     # for ALL lines serving a stop are created immediately — even when no
@@ -89,6 +115,7 @@ class StibMivbCoordinator(DataUpdateCoordinator):
         # Built once at setup via async_build_static_lines().
         # This is what sensor.py uses to pre-create all sensors.
         self.static_lines: dict[str, list[dict]] = {}
+        self._messages_ts = 0.0  # monotonic time of the last messages refresh
         super().__init__(
             hass,
             _LOGGER,
@@ -170,6 +197,12 @@ class StibMivbCoordinator(DataUpdateCoordinator):
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("WaitingTimes bulk refresh failed: %s", err)
             # Keep going — per-group filtering will use the previous cache
+
+        # Service messages change rarely: refresh at most every few minutes.
+        # refresh_messages() handles its own errors and keeps the old messages.
+        if time.monotonic() - self._messages_ts > MESSAGES_REFRESH:
+            await self.client.refresh_messages()
+            self._messages_ts = time.monotonic()
 
         for group in groups:
             name_fr = group["name_fr"]

@@ -1,17 +1,23 @@
 """STIB/MIVB API client."""
 from __future__ import annotations
 
+import asyncio
+import csv
+import io
 import json
 import logging
+import zipfile
 from datetime import datetime
 from typing import Any
 
 import aiohttp
 
 from .const import (
+    API_GTFS_STATIC,
     API_KEY_HEADER,
     API_STOP_DETAILS,
     API_STOPS_BY_LINE,
+    API_TRAVELLERS_INFO,
     API_WAITING_TIMES,
     LANGUAGE_FRENCH,
 )
@@ -40,6 +46,50 @@ def _normalize_point_id(pid: str) -> str:
     return pid.rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 
+# GTFS route_type -> icon-friendly line type
+_ROUTE_TYPES = {"0": "tram", "1": "subway", "3": "bus"}
+
+
+def _as_list(value: Any) -> list:
+    """Return value as a list (parsing JSON text if needed), else []."""
+    value = _maybe_parse_json(value)
+    return value if isinstance(value, list) else []
+
+
+def _parse_routes(data: bytes) -> dict[str, dict]:
+    """Extract { line_number: {color, text color, type} } from a GTFS zip."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        raw = zf.read("routes.txt").decode("utf-8-sig")
+    info: dict[str, dict] = {}
+    for row in csv.DictReader(io.StringIO(raw)):
+        line = str(row.get("route_short_name", "")).strip()
+        if not line:
+            continue
+        info.setdefault(
+            line,
+            {
+                "line_color": (row.get("route_color") or "").strip(),
+                "line_text_color": (row.get("route_text_color") or "").strip(),
+                "line_type": _ROUTE_TYPES.get(
+                    str(row.get("route_type", "")).strip(), "bus"
+                ),
+            },
+        )
+    return info
+
+
+def _pick_text(texts: list[dict], language: str) -> str:
+    """Join the text blocks of a message in the requested language."""
+    parts = []
+    for block in texts:
+        text = (
+            block.get(language) or block.get("en") or block.get("fr") or block.get("nl")
+        )
+        if text:
+            parts.append(str(text).strip())
+    return " ".join(parts)
+
+
 class StibMivbApiClient:
     """API client for STIB/MIVB open data."""
 
@@ -51,6 +101,10 @@ class StibMivbApiClient:
         self._stop_cache: dict[str, dict] = {}
         # Canonical destinations: { line_id: [{direction, dest_fr, dest_nl}] }
         self._line_dest_cache: dict[str, list[dict]] = {}
+        # Line colors/types from the GTFS feed: { "92": {line_color, line_text_color, line_type} }
+        self.line_info: dict[str, dict] = {}
+        # Service messages from TravellersInformation (parsed, see refresh_messages)
+        self._messages: list[dict] = []
 
     async def _get(self, url: str, params: dict | None = None) -> dict:
         """Make a GET request and return the JSON response."""
@@ -468,6 +522,116 @@ class StibMivbApiClient:
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Could not fetch details for stop %s: %s", stop_id, err)
             return {}
+
+    # ── Line colors / types (GTFS routes.txt) ────────────────────────────────
+
+    async def load_line_info(self) -> None:
+        """
+        Download the GTFS feed and keep only the small line table in
+        self.line_info.  The feed is a large zip, so callers should cache the
+        result (see __init__.py).  Failures are logged and leave the table
+        empty — sensors then simply omit the color/type attributes.
+        """
+        if self.line_info:
+            return
+        try:
+            async with self._session.get(
+                API_GTFS_STATIC,
+                headers=self._headers,
+                timeout=aiohttp.ClientTimeout(total=300),
+            ) as resp:
+                resp.raise_for_status()
+                data = await resp.read()
+            loop = asyncio.get_running_loop()
+            self.line_info = await loop.run_in_executor(None, _parse_routes, data)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Could not load line colors/types from GTFS: %s", err)
+            return
+        _LOGGER.debug("Line info loaded for %d lines", len(self.line_info))
+
+    def get_line_info(self, line_id: str) -> dict:
+        """Return {line_color, line_text_color, line_type} for a line, or {}."""
+        return self.line_info.get(str(line_id), {})
+
+    # ── Service messages (TravellersInformation) ─────────────────────────────
+
+    async def refresh_messages(self) -> None:
+        """
+        Download all current service messages (a few hundred rows) and keep a
+        parsed copy.  On any failure the previous messages are kept.
+        """
+        PAGE = 100
+        offset = 0
+        messages: list[dict] = []
+
+        try:
+            while True:
+                data = await self._get(
+                    API_TRAVELLERS_INFO, params={"limit": PAGE, "offset": offset}
+                )
+                results = data.get("results", [])
+                total = data.get("total_count", 0)
+
+                for row in results:
+                    texts: list[dict] = []
+                    for block in _as_list(row.get("content")):
+                        if isinstance(block, dict):
+                            texts.extend(
+                                t for t in _as_list(block.get("text")) if isinstance(t, dict)
+                            )
+                    if not texts:
+                        continue
+                    messages.append(
+                        {
+                            "id": str(row.get("id", "")),
+                            "lines": {
+                                str(x.get("id"))
+                                for x in _as_list(row.get("lines"))
+                                if isinstance(x, dict) and x.get("id") is not None
+                            },
+                            "points": {
+                                _normalize_point_id(str(x.get("id")))
+                                for x in _as_list(row.get("points"))
+                                if isinstance(x, dict) and x.get("id") is not None
+                            },
+                            "priority": row.get("priority"),
+                            "texts": texts,
+                        }
+                    )
+
+                offset += len(results)
+                if not results or offset >= total:
+                    break
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("TravellersInformation refresh failed: %s", err)
+            return
+
+        self._messages = messages
+        _LOGGER.debug("Service messages loaded: %d", len(messages))
+
+    def get_messages(
+        self, line_id: str, point_ids: list[str], language: str
+    ) -> list[str]:
+        """
+        Return the message texts that apply to one line at one stop group.
+
+        A message applies when it names this line (or no line at all) AND one
+        of this stop's points (or no point at all).  Messages that name neither
+        a line nor a point are network-wide and are skipped.
+        """
+        bare = {_normalize_point_id(p) for p in point_ids}
+        out: list[str] = []
+        for msg in self._messages:
+            if msg["lines"] and str(line_id) not in msg["lines"]:
+                continue
+            if not msg["lines"] and not msg["points"]:
+                continue
+            if msg["points"] and not (msg["points"] & bare):
+                continue
+            text = _pick_text(msg["texts"], language)
+            if text and text not in out:
+                out.append(text)
+        return out
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
