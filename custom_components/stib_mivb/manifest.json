@@ -1,11 +1,11 @@
 {
   "domain": "stib_mivb",
   "name": "STIB/MIVB",
-  "version": "2.2.6",
-  "documentation": "https://github.com/danito/hacs-stib-mivb",
-  "issue_tracker": "https://github.com/danito/hacs-stib-mivb/issues",
+  "version": "2.3.0",
+  "documentation": "https://github.com/yzaraoui/hacs-stib-mivb",
+  "issue_tracker": "https://github.com/yzaraoui/hacs-stib-mivb/issues",
   "codeowners": [
-    "@danito"
+    "@yzaraoui"
   ],
   "requirements": [],
   "dependencies": [],
