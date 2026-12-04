@@ -1,14 +1,12 @@
 {
   "domain": "stib_mivb",
   "name": "STIB/MIVB",
-  "version": "2.4.0",
+  "codeowners": ["@yzaraoui"],
+  "config_flow": true,
   "documentation": "https://github.com/yzaraoui/hacs-stib-mivb",
-  "issue_tracker": "https://github.com/yzaraoui/hacs-stib-mivb/issues",
-  "codeowners": [
-    "@yzaraoui"
-  ],
-  "requirements": [],
-  "dependencies": [],
+  "integration_type": "service",
   "iot_class": "cloud_polling",
-  "config_flow": true
+  "issue_tracker": "https://github.com/yzaraoui/hacs-stib-mivb/issues",
+  "requirements": [],
+  "version": "2.4.0"
 }
