@@ -1,3 +1,7 @@
+Check also  https://github.com/arszagi/hacs-stib_mivb
+
+---
+
 # STIB/MIVB — Home Assistant HACS Integration
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
@@ -5,6 +9,7 @@
 Monitor real-time bus/tram/metro waiting times from the **Brussels public transport network (STIB/MIVB)** directly in Home Assistant.
 
 > Based on [danito/hacs-stib-mivb](https://github.com/danito/hacs-stib-mivb). This version adds line colors and types, service messages, a direction attribute and a ready-made Lovelace card. The card is an adaptation of [Emilv2/stib-mivb-card](https://github.com/Emilv2/stib-mivb-card), rewritten for the sensors of this integration.
+
 ---
 
 ## What's included
@@ -51,7 +56,7 @@ This integration requires a free API key from the STIB/MIVB open data portal.
 ## Installation via HACS
 
 1. Open **HACS → Integrations → ⋮ → Custom repositories**  
-2. Paste `https://github.com/<your-username>/hacs-stib-mivb` and select category **Integration**  
+2. Paste `https://github.com/yzaraoui/hacs-stib-mivb` and select category **Integration**  
 3. Click **Download**  
 4. Restart Home Assistant  
 
@@ -157,34 +162,66 @@ A custom card that lists several lines in one table, sorted by next arrival, wit
 3. Enter `/local/stib-mivb-card.js` and choose type **JavaScript module**.  
 4. Reload the dashboard (Ctrl+Shift+R). If you replace the file later, add a version to the URL (for example `/local/stib-mivb-card.js?v=2`) so the browser does not use an old cached copy.  
 
-**Example**
+**Example: all lines of a stop**
+
+Give the stop name and the card finds all the sensors of that stop by itself:
 
 ```yaml
 type: custom:stib-mivb-card
-title: STIB Station Madou
-show_stop: true
+stop: MADOU
 show_due_at: true
 time_format: 24
-show_type: true
-entities:
-  - entity: sensor.madou_line_2_madou_simonis
-  - entity: sensor.madou_line_6_madou_roi_baudouin
-  - entity: sensor.madou_line_2_madou_elisabeth
-  - entity: sensor.madou_line_6_madou_elisabeth
-  - entity: sensor.madou_line_66_madou_gare_centrale
-  - entity: sensor.madou_line_66_madou_peage
+show_messages: true
 ```
-![STIB MIVB Station Madout](card1.png)
 
-Use the real entity IDs from **Developer Tools → States** (filter on `sensor.line_`). Colors and icons are taken from the sensors' `line_color`, `line_text_color` and `line_type` attributes.
+You don't have to type the name: in the dashboard editor, add the card and use the visual editor. The **Stop** field is a dropdown of the stops that exist in your Home Assistant (read from the STIB sensors), and the line filters list the lines of the chosen stop. In YAML mode Home Assistant cannot suggest values.
+
+The name can be the French or the Dutch stop name; case and accents are ignored. Without a `title` the card shows the stop name as its title. Instead of the name you can give any one sensor of the stop:
+
+```yaml
+type: custom:stib-mivb-card
+stop_entity: sensor.line_2_madou_simonis
+```
+
+**Show only some lines**
+
+```yaml
+type: custom:stib-mivb-card
+stop: MADOU
+lines: [2, 6]            # only these lines
+# exclude_lines: [66]    # or: hide these lines
+# destinations: [simonis, roi]   # only destinations containing one of these words
+```
+
+By default, lines of the stop that have no vehicle right now are hidden. Set `hide_inactive: false` to show them with a `–`.
+
+**Example: a fixed list of sensors**
+
+```yaml
+type: custom:stib-mivb-card
+title: Madou
+show_due_at: true
+entities:
+  - sensor.line_2_madou_simonis
+  - sensor.line_6_madou_roi_baudouin
+```
+
+Use the real entity IDs from **Developer Tools → States** (filter on `sensor.line_`). Colors and icons are taken from the sensors' `line_color`, `line_text_color` and `line_type` attributes. You can combine `stop` with `entities`: the listed sensors are always shown, and the filters only apply to the lines found through `stop`.
 
 **Card options**
 
 | Option | Default | Description |
 |---|---|---|
 | `title` | — | Card title |
-| `entity` / `entities` | required | One sensor, or a list of sensors. Each item is an entity ID or an object (see below) |
+| `stop` | — | Stop name (French or Dutch), or a list of names. The card shows all the lines of that stop |
+| `stop_entity` | — | Any one sensor of the stop, instead of the name |
+| `lines` | all | With `stop`: show only these line numbers, e.g. `[2, 6]` |
+| `exclude_lines` | none | With `stop`: hide these line numbers |
+| `destinations` | all | With `stop`: show only destinations containing one of these words |
+| `hide_inactive` | `true` | With `stop`: hide lines that have no vehicle right now |
+| `entity` / `entities` | — | One sensor, or a list of sensors, always shown. Each item is an entity ID or an object (see below). You need `stop`, `stop_entity` or `entities` |
 | `show_due_at` | `false` | Add a "Due at" column with clock times |
+| `show_next` | `true` | Show the following vehicle after the first one (minutes and "Due at"). `false` = first vehicle only |
 | `time_format` | Home Assistant profile | `24` (23:59) or `12` (11:59 PM) for the "Due at" column |
 | `show_messages` | `false` | Show service messages under the table |
 | `show_stop` | `false` | Show the stop name under the destination (useful when mixing stops) |
