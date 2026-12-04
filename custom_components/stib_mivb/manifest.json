@@ -10,5 +10,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/yzaraoui/hacs-stib-mivb/issues",
   "requirements": [],
-  "version": "2.4.0"
+  "version": "2.4.1"
 }
