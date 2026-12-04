@@ -1,7 +1,7 @@
 {
   "domain": "stib_mivb",
   "name": "STIB/MIVB",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "documentation": "https://github.com/yzaraoui/hacs-stib-mivb",
   "issue_tracker": "https://github.com/yzaraoui/hacs-stib-mivb/issues",
   "codeowners": [
