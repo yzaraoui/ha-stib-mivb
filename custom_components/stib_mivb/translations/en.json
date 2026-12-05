@@ -29,24 +29,16 @@
         "data": {
           "action": "Next action"
         }
-      },
-      "reauth_confirm": {
-        "title": "Re-enter API key",
-        "description": "The STIB/MIVB API rejected the stored key. Enter a valid API key.",
-        "data": {
-          "api_key": "API key (bmc-partner-key)"
-        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the STIB/MIVB API.",
-      "invalid_api_key": "The STIB/MIVB API rejected this key.",
+      "invalid_api_key": "Invalid API key — the test request returned no data.",
       "search_too_short": "Please enter at least 2 characters.",
       "no_results": "No stops found matching your search."
     },
     "abort": {
-      "already_configured": "STIB/MIVB is already configured.",
-      "reauth_successful": "API key updated."
+      "already_configured": "STIB/MIVB is already configured."
     }
   },
   "options": {
@@ -70,9 +62,6 @@
           "stop_name": "Stop name"
         }
       }
-    },
-    "abort": {
-      "cannot_connect": "Failed to connect to the STIB/MIVB API. Try again later."
     }
   }
 }

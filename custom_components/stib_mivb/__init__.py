@@ -9,12 +9,12 @@ import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import StibMivbApiClient, StibMivbAuthError
+from .api import StibMivbApiClient
 from .const import (
     CONF_API_KEY,
     CONF_SCAN_INTERVAL,
@@ -52,15 +52,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     api_key = entry.data.get(CONF_API_KEY, "")
     client = StibMivbApiClient(session, api_key)
 
-    # Verify connectivity and the API key
+    # Verify connectivity
     try:
         details = await client.get_stop_details("2935")
-    except StibMivbAuthError as err:
-        raise ConfigEntryAuthFailed(f"STIB/MIVB API key rejected: {err}") from err
-    except (aiohttp.ClientError, TimeoutError) as err:
+        if not details:
+            raise ConfigEntryNotReady("API key validation returned no data")
+    except aiohttp.ClientError as err:
         raise ConfigEntryNotReady(f"Cannot connect to STIB/MIVB API: {err}") from err
-    if not details:
-        raise ConfigEntryNotReady("API key validation returned no data")
 
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 

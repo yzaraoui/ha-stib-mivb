@@ -25,10 +25,6 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-class StibMivbAuthError(Exception):
-    """The API rejected the configured key."""
-
-
 def _maybe_parse_json(value: Any) -> Any:
     """Parse a value that might be a JSON string."""
     if isinstance(value, str):
@@ -121,11 +117,6 @@ class StibMivbApiClient:
             ) as resp:
                 resp.raise_for_status()
                 return await resp.json(content_type=None)
-        except aiohttp.ClientResponseError as err:
-            _LOGGER.error("Error fetching %s: %s", url, err)
-            if err.status in (401, 403):
-                raise StibMivbAuthError(f"API key rejected (HTTP {err.status})") from err
-            raise
         except aiohttp.ClientError as err:
             _LOGGER.error("Error fetching %s: %s", url, err)
             raise
@@ -147,10 +138,16 @@ class StibMivbApiClient:
         catalogue: dict[str, dict] = {}
 
         while True:
-            data = await self._get(
-                API_STOP_DETAILS,
-                params={"limit": PAGE, "offset": offset},
-            )
+            try:
+                data = await self._get(
+                    API_STOP_DETAILS,
+                    params={"limit": PAGE, "offset": offset},
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning(
+                    "Catalogue fetch failed at offset %d: %s", offset, err
+                )
+                break
 
             results = data.get("results", [])
             total = data.get("total_count", 0)
@@ -505,27 +502,26 @@ class StibMivbApiClient:
     # ── Single stop detail (used for API key validation) ─────────────────────
 
     async def get_stop_details(self, stop_id: str) -> dict:
-        """
-        Return details for a single stop, or {} if the API has no such stop.
-
-        Raises StibMivbAuthError if the key is rejected, and aiohttp.ClientError
-        or TimeoutError on connection problems.
-        """
-        data = await self._get(API_STOP_DETAILS, params={"where": f"id={stop_id}"})
-        results = data.get("results", [])
-        if not results:
+        """Return details for a single stop — used to validate the API key."""
+        try:
+            data = await self._get(API_STOP_DETAILS, params={"where": f"id={stop_id}"})
+            results = data.get("results", [])
+            if not results:
+                return {}
+            row = results[0]
+            name = _maybe_parse_json(row.get("name", {}))
+            coords = _maybe_parse_json(row.get("gpscoordinates", {}))
+            name_fr = name.get("fr", stop_id) if isinstance(name, dict) else str(name)
+            name_nl = name.get("nl", name_fr) if isinstance(name, dict) else str(name)
+            return {
+                "name_fr": name_fr,
+                "name_nl": name_nl,
+                "latitude": coords.get("latitude") if isinstance(coords, dict) else None,
+                "longitude": coords.get("longitude") if isinstance(coords, dict) else None,
+            }
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Could not fetch details for stop %s: %s", stop_id, err)
             return {}
-        row = results[0]
-        name = _maybe_parse_json(row.get("name", {}))
-        coords = _maybe_parse_json(row.get("gpscoordinates", {}))
-        name_fr = name.get("fr", stop_id) if isinstance(name, dict) else str(name)
-        name_nl = name.get("nl", name_fr) if isinstance(name, dict) else str(name)
-        return {
-            "name_fr": name_fr,
-            "name_nl": name_nl,
-            "latitude": coords.get("latitude") if isinstance(coords, dict) else None,
-            "longitude": coords.get("longitude") if isinstance(coords, dict) else None,
-        }
 
     # ── Line colors / types (GTFS routes.txt) ────────────────────────────────
 

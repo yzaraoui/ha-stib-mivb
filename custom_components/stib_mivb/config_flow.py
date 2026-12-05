@@ -12,7 +12,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 
-from .api import StibMivbApiClient, StibMivbAuthError
+from .api import StibMivbApiClient
 from .const import (
     CONF_API_KEY,
     CONF_LANGUAGE,
@@ -43,16 +43,6 @@ class StibMivbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Search state
         self._search_results: dict[str, dict] = {}  # display_name → group dict
 
-    async def _async_check_api_key(self, client: StibMivbApiClient) -> str | None:
-        """Return an error key if the API cannot be used with this client, else None."""
-        try:
-            details = await client.get_stop_details("2935")
-        except StibMivbAuthError:
-            return "invalid_api_key"
-        except (aiohttp.ClientError, TimeoutError):
-            return "cannot_connect"
-        return None if details else "invalid_api_key"
-
     # ── Step 1: language + API key ────────────────────────────────────────────
 
     async def async_step_user(
@@ -71,15 +61,17 @@ class StibMivbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             session = async_get_clientsession(self.hass)
             self._client = StibMivbApiClient(session, self._api_key)
 
-            error = await self._async_check_api_key(self._client)
-            if error is None:
-                try:
-                    await self._client.load_catalogue()
-                except (aiohttp.ClientError, TimeoutError):
-                    error = "cannot_connect"
+            # Validate key with a quick test call
+            try:
+                details = await self._client.get_stop_details("2935")
+                if not details:
+                    errors[CONF_API_KEY] = "invalid_api_key"
                 else:
+                    # Key is valid — download the full catalogue
+                    await self._client.load_catalogue()
                     return await self.async_step_search()
-            errors[CONF_API_KEY if error == "invalid_api_key" else "base"] = error
+            except aiohttp.ClientError:
+                errors["base"] = "cannot_connect"
 
         schema = vol.Schema(
             {
@@ -90,36 +82,6 @@ class StibMivbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
-
-    # ── Reauth: the stored API key was rejected ───────────────────────────────
-
-    async def async_step_reauth(
-        self, entry_data: dict[str, Any]
-    ) -> config_entries.FlowResult:
-        """Start re-authentication when the stored key is rejected."""
-        return await self.async_step_reauth_confirm()
-
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
-        """Ask for a new API key."""
-        errors: dict[str, str] = {}
-        entry = self._get_reauth_entry()
-
-        if user_input is not None:
-            api_key = user_input[CONF_API_KEY].strip()
-            client = StibMivbApiClient(async_get_clientsession(self.hass), api_key)
-            error = await self._async_check_api_key(client)
-            if error is None:
-                return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_API_KEY: api_key}
-                )
-            errors[CONF_API_KEY if error == "invalid_api_key" else "base"] = error
-
-        schema = vol.Schema({vol.Required(CONF_API_KEY): str})
-        return self.async_show_form(
-            step_id="reauth_confirm", data_schema=schema, errors=errors
-        )
 
     # ── Step 2: search by name ────────────────────────────────────────────────
 
@@ -261,10 +223,7 @@ class StibMivbOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             action = user_input.get("action", "finish")
             if action == "add_stop":
-                try:
-                    await self._ensure_client()
-                except (aiohttp.ClientError, TimeoutError):
-                    return self.async_abort(reason="cannot_connect")
+                await self._ensure_client()
                 return await self.async_step_search()
             return self.async_create_entry(
                 title="",
