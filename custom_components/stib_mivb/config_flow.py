@@ -225,10 +225,19 @@ class StibMivbOptionsFlow(config_entries.OptionsFlow):
             if action == "add_stop":
                 await self._ensure_client()
                 return await self.async_step_search()
+            # The integration reads its stop groups from entry.data, so the
+            # new list must be written there (not into options), otherwise
+            # the added stops are saved but never get any sensors.
+            self.hass.config_entries.async_update_entry(
+                self._config_entry,
+                data={
+                    **self._config_entry.data,
+                    CONF_STOP_GROUPS: self._configured_groups,
+                },
+            )
             return self.async_create_entry(
                 title="",
                 data={
-                    CONF_STOP_GROUPS: self._configured_groups,
                     CONF_SCAN_INTERVAL: user_input.get(
                         CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
                     ),

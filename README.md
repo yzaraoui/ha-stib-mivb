@@ -1,6 +1,11 @@
-# STIB/MIVB — Home Assistant HACS Integration
+# STIB/MIVB — Home Assistant Integration
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+<!-- ha-marketplace:exclude-start -->
+
+[![License][license-shield]](LICENSE)
+[![Project Maintenance][maintenance-shield]][user_profile]
+
+<!-- ha-marketplace:exclude-end -->
 
 Monitor real-time bus/tram/metro waiting times from the **Brussels public transport network (STIB/MIVB)** directly in Home Assistant.
 
@@ -14,10 +19,26 @@ This repository contains two parts that work together:
 
 | Part | Location | What it does |
 |---|---|---|
-| **Integration** | `custom_components/stib_mivb/` | Creates one sensor per line at each stop, with waiting times, line colors and types, and service messages. Installed with HACS. |
+| **Integration** | `custom_components/stib_mivb/` | Creates one sensor per line at each stop, with waiting times, line colors and types, and service messages. Installed from the Marketplace (HACS). |
 | **Lovelace card** (`stib-mivb-card`) | `www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes and clock times, and service messages. Installed by hand, see [Lovelace card](#lovelace-card). |
 
 The card is optional. The sensors also work with any standard Home Assistant card.
+
+---
+
+## Changes compared to danito/hacs-stib-mivb
+
+This repository continues [danito/hacs-stib-mivb](https://github.com/danito/hacs-stib-mivb) (MIT, v2.2.6) and keeps its sensors, so existing setups keep working. It adds:
+
+| Area | What was added |
+|---|---|
+| Line colors and types | `line_color`, `line_text_color` and `line_type` (bus, tram, metro) on every sensor, read from the GTFS data and cached for a week |
+| Service messages | A `messages` attribute with the travellers-information messages for the line and the stop, refreshed every 5 minutes |
+| Direction | A `direction` attribute (`City` or `Suburb`) |
+| Adding stops later | Stops added after the first setup, with **Configure → Add another stop**, now get their sensors. In danito's v2.2.6 the options screen saved the new stops where the integration never reads them, so they were stored but no sensors were created |
+| Lovelace card | A new card, `stib-mivb-card`, which danito's repository does not have: colored line badges and type icons, "Due at" clock times (12h or 24h), the next vehicle (`show_next`), service messages, `stop: NAME` mode that shows all lines of a stop, line filters (`lines`, `exclude_lines`, `destinations`, `hide_inactive`) and a visual editor with a stop dropdown |
+
+Because it uses the same domain, `stib_mivb`, it is a drop-in replacement for danito's integration. It cannot be installed next to another integration that also uses the `stib_mivb` domain, because Home Assistant loads only one `custom_components/stib_mivb` folder.
 
 ---
 
@@ -49,14 +70,17 @@ This integration requires a free API key from the STIB/MIVB open data portal.
 
 ---
 
-## Installation via HACS
+## Install from the Marketplace
 
-1. Open **HACS → Integrations → ⋮ → Custom repositories**  
-2. Paste `https://github.com/yzaraoui/hacs-stib-mivb` and select category **Integration**  
-3. Click **Download**  
-4. Restart Home Assistant  
+[![Open STIB/MIVB in your Home Assistant Marketplace][marketplace-badge]][marketplace-link]
 
-HACS installs the **integration** only. To use the **`stib-mivb-card`** dashboard card, install it separately as described in [Lovelace card](#lovelace-card).
+Open the repository with the button above. If it is outside the default catalog, add it as a custom repository when prompted. Then select **Install** and restart Home Assistant.
+
+To add it by hand: **Marketplace → ⋮ → Custom repositories**, paste `https://github.com/yzaraoui/ha-stib-mivb`, choose category **Integration**, then **Download**.
+
+For a manual installation, copy `custom_components/stib_mivb` from the latest release into the `custom_components` folder of your Home Assistant configuration directory, and restart Home Assistant.
+
+The Marketplace installs the **integration** only. To use the **`stib-mivb-card`** dashboard card, install it separately as described in [Lovelace card](#lovelace-card).
 
 > If you previously installed another STIB/MIVB integration that uses the same `stib_mivb` domain (for example the original `danito/hacs-stib-mivb`), remove it first. Two copies cannot be installed at the same time.
 
@@ -260,7 +284,7 @@ All endpoints require the `bmc-partner-key` header with your API key.
 After setup, go to **Settings → Devices & Services → STIB/MIVB → Configure** to:
 
 - Adjust the **polling interval**  
-- **Add additional stops** using the same name-search flow  
+- **Add additional stops** using the same name-search flow: choose **Add another stop**, search, pick the stop, **Submit**, and then **Save & close** on the menu that comes back (the last click saves the new stops). The new device and its sensors appear after the integration reloads  
 
 ---
 
@@ -296,3 +320,9 @@ Pull requests are welcome! Please open an issue first to discuss major changes.
 ## License
 
 MIT
+
+[license-shield]: https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge
+[maintenance-shield]: https://img.shields.io/badge/maintainer-%40yzaraoui-blue.svg?style=for-the-badge
+[user_profile]: https://github.com/yzaraoui
+[marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
+[marketplace-link]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=yzaraoui&repository=ha-stib-mivb&category=integration
