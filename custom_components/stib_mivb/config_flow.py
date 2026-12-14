@@ -11,6 +11,11 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 
 from .api import StibMivbApiClient
 from .const import (
@@ -78,7 +83,9 @@ class StibMivbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_LANGUAGE, default=LANGUAGE_FRENCH): vol.In(
                     {LANGUAGE_FRENCH: "Français", LANGUAGE_DUTCH: "Nederlands"}
                 ),
-                vol.Required(CONF_API_KEY): str,
+                vol.Required(CONF_API_KEY): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
