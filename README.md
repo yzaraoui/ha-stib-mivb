@@ -183,10 +183,10 @@ A custom card that lists several lines in one table, sorted by next arrival, wit
 Nothing to copy and no resource to add by hand — the card comes with the integration (since v2.4.5):
 
 1. Install or update **STIB/MIVB** (Marketplace/HACS → Install/Update, or copy `custom_components/stib_mivb` — which contains `www/stib-mivb-card.js` — into your `custom_components` folder) and restart Home Assistant.
-2. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module** (once).
+2. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds `/stib_mivb/stib-mivb-card.js?v=<version>` (the integration version, for example `?v=2.5.1`) to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module**. The `?v=` suffix changes with every release, so the browser and Home Assistant's service worker fetch the new file after an update instead of a cached old copy; an existing resource entry is updated to the new version automatically at setup.
 3. Reload the dashboard with Ctrl+Shift+R.
 
-You can check the result in **Settings → Dashboards → ⋮ → Resources**: `/stib_mivb/stib-mivb-card.js` should be listed as a JavaScript module. If you remove it there, reloading the integration adds it back.
+You can check the result in **Settings → Dashboards → ⋮ → Resources**: one entry `/stib_mivb/stib-mivb-card.js?v=<version>` should be listed as a JavaScript module. If you remove it there, reloading the integration adds it back.
 
 #### Upgrading from v2.4.4 or earlier
 
@@ -195,14 +195,14 @@ Earlier versions did not ship the card: you copied `www/stib-mivb-card.js` from 
 | | v2.4.4 and earlier | v2.4.5 and later |
 |---|---|---|
 | Card file | copied by hand to `/config/www/stib-mivb-card.js` | bundled at `custom_components/stib_mivb/www/stib-mivb-card.js` |
-| URL the card is served from | `/local/stib-mivb-card.js` | `/stib_mivb/stib-mivb-card.js` |
+| URL the card is served from | `/local/stib-mivb-card.js` | `/stib_mivb/stib-mivb-card.js?v=<version>` |
 | Dashboard resource | added by hand in **Settings → Dashboards → Resources** | added automatically at setup |
 | Card updated by a Marketplace/HACS update | no — copied again by hand | yes |
 
 The migration is automatic:
 
 1. Update the integration (Marketplace/HACS **Update**, or replace `custom_components/stib_mivb`) and restart Home Assistant.
-2. On startup the integration finds your existing `/local/stib-mivb-card.js` resource (also with a `?v=…` suffix) and changes its URL in place to `/stib_mivb/stib-mivb-card.js`. No second resource is added and your card configuration (`type: custom:stib-mivb-card`) stays the same.
+2. On startup the integration finds your existing `/local/stib-mivb-card.js` resource (also with a `?v=…` suffix) and changes its URL in place to `/stib_mivb/stib-mivb-card.js?v=<version>`. If there are several entries pointing at this card (a leftover `/local` one, the unversioned bundled URL, a manually added `?v=`), the extras are removed so the card is loaded once. Your card configuration (`type: custom:stib-mivb-card`) stays the same.
 3. Reload the dashboard with Ctrl+Shift+R.
 4. Optional: delete `/config/www/stib-mivb-card.js`; it is no longer used.
 
@@ -211,9 +211,11 @@ If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` i
 ```yaml
 lovelace:
   resources:
-    - url: /stib_mivb/stib-mivb-card.js
+    - url: /stib_mivb/stib-mivb-card.js?v=2.5.1   # bump ?v= when you update the integration
       type: module
 ```
+
+YAML-defined resources are not updated by the integration, so change the `?v=` value (or hard-reload with Ctrl+Shift+R) after an update so the browser fetches the new file.
 
 **Safe to use.** A dashboard card is JavaScript that runs inside your Home Assistant session, so only install one you have read. This card makes **no network request**, stores nothing in the browser and does not run text as code: it only reads the states of your sensors and draws a table. Because the card now comes with the integration (see above), a Marketplace/HACS update replaces it together with the integration; the header of the card file lists the changes as `CHANGE n` comments if you want to review it first.  
 
@@ -429,6 +431,11 @@ The card has no build step: `custom_components/stib_mivb/www/stib-mivb-card.js` 
 
 ## Changelog
 
+### v2.5.1
+
+- **Cache busting for the dashboard card.** The Lovelace resource URL now carries the integration version (`/stib_mivb/stib-mivb-card.js?v=<version>`). An existing resource — unversioned bundled URL, older `?v=` value, or legacy `/local/stib-mivb-card.js` — is updated to the new version at setup, so after an update the browser and Home Assistant's service worker fetch the new card instead of serving a cached old copy.
+- Duplicate resource entries pointing at this card are collapsed to a single entry at setup, so the card is not requested twice.
+
 ### v2.5.0
 
 **Integration**
@@ -498,7 +505,8 @@ After setup, go to **Settings → Devices & Services → STIB/MIVB → Configure
 
 - **The card shows `?`** — the entity ID in the card config does not exist; copy it from Developer Tools → States.  
 - **The card shows `–`** — the sensor is `unavailable` or `unknown`.  
-- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded. Open **Settings → Dashboards → ⋮ → Resources** and check that `/stib_mivb/stib-mivb-card.js` is listed as a JavaScript module; reloading the integration re-adds it. Then reload the dashboard with Ctrl+Shift+R. If you use YAML-defined resources, add the module in `configuration.yaml` as shown in [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).  
+- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded. Open **Settings → Dashboards → ⋮ → Resources** and check that a single entry `/stib_mivb/stib-mivb-card.js?v=<version>` is listed as a JavaScript module; reloading the integration re-adds it. Then reload the dashboard with Ctrl+Shift+R. If you use YAML-defined resources, add the module in `configuration.yaml` as shown in [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).  
+- **The card still looks like the old version after an update** — the browser or its service worker served a cached copy. After updating, reload the integration (the resource URL gets the new `?v=` value). If an old copy is still shown, hard-reload with Ctrl+Shift+R, or clear it in DevTools → Application → Service Workers → Update / Unregister and reload.  
 
 ---
 

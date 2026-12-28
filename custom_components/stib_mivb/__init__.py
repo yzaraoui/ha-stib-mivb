@@ -13,6 +13,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.loader import async_get_integration
 
 from .api import StibMivbApiClient
 from .card import async_register_card
@@ -62,8 +63,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(f"Cannot connect to STIB/MIVB API: {err}") from err
 
     # Ship the dashboard card with the integration: serve it from
-    # custom_components/stib_mivb/www and add it as a Lovelace resource once.
-    await async_register_card(hass)
+    # custom_components/stib_mivb/www and register a versioned Lovelace resource
+    # (?v=<version>) so browsers fetch the new file after an update.
+    card_version: str | None = None
+    try:
+        integration = await async_get_integration(hass, DOMAIN)
+        card_version = integration.version
+    except Exception:  # noqa: BLE001
+        _LOGGER.debug("Could not read the integration version for the card URL")
+    await async_register_card(hass, card_version)
 
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 
