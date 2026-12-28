@@ -427,7 +427,7 @@ hide_unreachable: true
 
 ## Development
 
-The card has no build step: `custom_components/stib_mivb/www/stib-mivb-card.js` is the file. The places added to the original card are marked with `CHANGE n` comments in its header, and the card version is noted there too (5.2.3 in this release). Check the JavaScript syntax with `node --check custom_components/stib_mivb/www/stib-mivb-card.js` and the Python with `python3 -m py_compile custom_components/stib_mivb/*.py`. The repository has no automated test suite.
+The card has no build step: `custom_components/stib_mivb/www/stib-mivb-card.js` is the file. The places added to the original card are marked with `CHANGE n` comments in its header, and the card version is noted there too (5.2.3 in this release). Check the JavaScript syntax with `node --check custom_components/stib_mivb/www/stib-mivb-card.js` and the Python with `python3 -m py_compile custom_components/stib_mivb/*.py`. The repository has no automated test suite. Planned improvements (and the measurements behind them) are listed in [docs/next-enhancements.md](docs/next-enhancements.md).
 
 ## Changelog
 
