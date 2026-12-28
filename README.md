@@ -80,7 +80,7 @@ To add it by hand: **Marketplace → ⋮ → Custom repositories**, paste `https
 
 For a manual installation, copy `custom_components/stib_mivb` from the latest release into the `custom_components` folder of your Home Assistant configuration directory, and restart Home Assistant.
 
-The Marketplace installs the integration, which includes the **`stib-mivb-card`** dashboard card. The card is served by the integration and its dashboard resource is added automatically at setup, see [Lovelace card](#lovelace-card).
+The Marketplace installs the integration, which includes the **`stib-mivb-card`** dashboard card: since **v2.4.5** there is no separate card install and no manual dashboard resource — the integration serves the card and registers it at setup, see [How the card is installed](#how-the-card-is-installed) and [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).
 
 > If you previously installed another STIB/MIVB integration that uses the same `stib_mivb` domain (for example the original `danito/hacs-stib-mivb`), remove it first. Two copies cannot be installed at the same time.
 
@@ -175,12 +175,39 @@ entities:
 
 A custom card that lists several lines in one table, sorted by next arrival, with the official line colors, the metro/tram/bus icon, the minutes until the next two vehicles, their clock times and the service messages.
 
-**Install**
+#### How the card is installed (v2.4.5 and later)
 
-The card comes with the integration — nothing to copy and no resource to add by hand. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module**. After installing or updating the integration, reload the dashboard with Ctrl+Shift+R.
+Nothing to copy and no resource to add by hand — the card comes with the integration:
 
-- If you added the card by hand before (a `/local/stib-mivb-card.js` resource), the existing resource is updated to the bundled URL instead of a second one being added. You can delete the old copy from `/config/www`.
-- If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` in `configuration.yaml`), Home Assistant does not let the integration add one. Add it yourself:
+1. Install or update **STIB/MIVB** (Marketplace/HACS → Install/Update, or copy `custom_components/stib_mivb` — which now contains `www/stib-mivb-card.js` — into your `custom_components` folder) and restart Home Assistant.
+2. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module** (once; it is not added a second time afterwards).
+3. Reload the dashboard with Ctrl+Shift+R.
+
+You can check the result in **Settings → Dashboards → ⋮ → Resources**: `/stib_mivb/stib-mivb-card.js` should be listed as a JavaScript module. If you remove it there, reloading the integration adds it back.
+
+#### Upgrading from v2.4.4 or earlier
+
+Earlier versions did not ship the card. You copied `www/stib-mivb-card.js` from the repository to `/config/www/stib-mivb-card.js` on your Home Assistant and added a `/local/stib-mivb-card.js` dashboard resource by hand. What changed:
+
+| | v2.4.4 and earlier | v2.4.5 and later |
+|---|---|---|
+| Card file | copied by hand from the repo to `/config/www/stib-mivb-card.js` | bundled at `custom_components/stib_mivb/www/stib-mivb-card.js`, installed with the integration |
+| URL the card is served from | `/local/stib-mivb-card.js` | `/stib_mivb/stib-mivb-card.js` |
+| Dashboard resource | added by hand in **Settings → Dashboards → Resources** | added automatically when the integration starts |
+| Card updated by a Marketplace/HACS update | no — had to be copied again by hand | yes, it arrives with the integration |
+
+The migration is automatic:
+
+1. Update the integration (Marketplace/HACS **Update**, or replace `custom_components/stib_mivb` with the new release) and restart Home Assistant.
+2. On startup the integration finds your existing `/local/stib-mivb-card.js` resource (also with a `?v=…` suffix) and **changes its URL in place** to `/stib_mivb/stib-mivb-card.js`. No second resource is added, and nothing in your dashboard configuration changes — `type: custom:stib-mivb-card` and its options stay the same.
+3. Reload the dashboard with Ctrl+Shift+R.
+4. Optional: delete the old `/config/www/stib-mivb-card.js`. It is no longer served or referenced.
+
+Notes:
+
+- If you had never added the resource by hand, it is simply added on the next start.
+- The card now guards its `customElements.define` calls, so an old manual copy that is still loaded somewhere cannot break the dashboard.
+- If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` in `configuration.yaml`), Home Assistant does not let the integration add or change a resource. Add the module yourself and remove the old `/local` entry:
 
   ```yaml
   lovelace:
