@@ -20,7 +20,7 @@ This repository contains two parts that work together:
 | Part | Location | What it does |
 |---|---|---|
 | **Integration** | `custom_components/stib_mivb/` | Creates one sensor per line at each stop, with waiting times, line colors and types, and service messages. Installed from the Marketplace (HACS). |
-| **Lovelace card** (`stib-mivb-card`) | `custom_components/stib_mivb/www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes and clock times, and service messages. Shipped inside the integration and registered as a dashboard resource at setup, see [Lovelace card](#lovelace-card). |
+| **Lovelace card** (`stib-mivb-card`) | `custom_components/stib_mivb/www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes, clock times and service messages, and — with a walking time — whether you can still catch the vehicle. Shipped inside the integration and registered as a dashboard resource at setup, see [Lovelace card](#lovelace-card). |
 
 The card is optional. The sensors also work with any standard Home Assistant card.
 
@@ -36,7 +36,7 @@ This repository continues [danito/hacs-stib-mivb](https://github.com/danito/hacs
 | Service messages | A `messages` attribute with the travellers-information messages for the line and the stop, refreshed every 5 minutes |
 | Direction | A `direction` attribute (`City` or `Suburb`) |
 | Adding stops later | Stops added after the first setup, with **Configure → Add another stop**, now get their sensors. In danito's v2.2.6 the options screen saved the new stops where the integration never reads them, so they were stored but no sensors were created |
-| Lovelace card | A new card, `stib-mivb-card`, which danito's repository does not have: colored line badges and type icons, "Due at" clock times (12h or 24h), the next vehicle (`show_next`), service messages, `stop: NAME` mode that shows all lines of a stop, line filters (`lines`, `exclude_lines`, `destinations`, `hide_inactive`) and a visual editor with a stop dropdown |
+| Lovelace card | A new card, `stib-mivb-card`, which danito's repository does not have: colored line badges and type icons, "Due at" clock times (12h or 24h), the next vehicle (`show_next`), service messages, `stop: NAME` mode that shows all lines of a stop, line filters (`lines`, `exclude_lines`, `destinations`, `hide_inactive`), a walking-time check ("leave in 3′", "Next one: leave in 4′" or "Too late", also settable per line) with a red, orange or green status on the transport icon and a grey "too late", optional color thresholds, a phone-friendly layout, a clearer "then 14 min" for the following vehicle, a tidy service-message box, French, Dutch and English texts, and a visual editor with a stop dropdown |
 
 Because it uses the same domain, `stib_mivb`, it is a drop-in replacement for danito's integration. It cannot be installed next to another integration that also uses the `stib_mivb` domain, because Home Assistant loads only one `custom_components/stib_mivb` folder.
 
@@ -51,7 +51,9 @@ Because it uses the same domain, `stib_mivb`, it is a drop-in replacement for da
 - 📍 **Rich attributes** — coordinates, stop names in both languages, destination, direction, platform IDs, exact arrival times  
 - 🎨 **Line colors and types** — official STIB color, text color and type (tram / metro / bus) for every line  
 - 📢 **Service messages** — works, diversions and disruptions that affect the line at your stop  
-- 🗓️ **Lovelace card included** — line badges, due-in minutes, due-at clock times and messages  
+- 🗓️ **Lovelace card included** — bundled with the integration (installed and registered automatically), with line badges, due-in minutes, due-at clock times and messages  
+- 🚶 **Can I catch it?** — optional walking time with a "leave in 3′" / "Next one" / "Too late" verdict, a red, orange or green status on the transport icon and a phone-friendly layout  
+- 🌐 **Card texts in French, Dutch or English** — follow Home Assistant by default, independent of the integration language  
 - 🔄 **Configurable polling interval** (default 30 s)  
 - ➕ **Add more stops at any time** via the integration options  
 - 🛑 **Short-turn proof** — sensor names always use the canonical end-of-line destination, not a temporary short-turn destination  
@@ -80,7 +82,7 @@ To add it by hand: **Marketplace → ⋮ → Custom repositories**, paste `https
 
 For a manual installation, copy `custom_components/stib_mivb` from the latest release into the `custom_components` folder of your Home Assistant configuration directory, and restart Home Assistant.
 
-The Marketplace installs the integration, which includes the **`stib-mivb-card`** dashboard card: since **v2.4.5** there is no separate card install and no manual dashboard resource — the integration serves the card and registers it at setup, see [How the card is installed](#how-the-card-is-installed) and [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).
+The Marketplace installs the integration, which includes the **`stib-mivb-card`** dashboard card: since v2.4.5 there is no separate card install and no manual dashboard resource — the integration serves the card and registers it at setup, see [How the card is installed](#how-the-card-is-installed) and [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).
 
 > If you previously installed another STIB/MIVB integration that uses the same `stib_mivb` domain (for example the original `danito/hacs-stib-mivb`), remove it first. Two copies cannot be installed at the same time.
 
@@ -117,7 +119,8 @@ When a line is temporarily short-turning (e.g. line 54 terminating at WIELS inst
 | State | Meaning |
 |---|---|
 | `number` | Minutes until the next vehicle arrives |
-| `unavailable` | API unreachable or no service |
+| `unknown` | No vehicle is currently en route (no real-time passage for this line and direction) |
+| `unavailable` | The last refresh failed: the API could not be reached (network or API error) |
 
 ### Attributes
 
@@ -129,7 +132,7 @@ When a line is temporarily short-turning (e.g. line 54 terminating at WIELS inst
 | `latitude` / `longitude` | Stop GPS coordinates |
 | `stop_name_fr` | Stop name in French |
 | `stop_name_nl` | Stop name in Dutch |
-| `destination` | Current real-time destination (in your chosen language) |
+| `destination` | Current real-time destination, in your chosen language (a short-turn destination appears here); falls back to the canonical destination when there is no real-time passage |
 | `direction` | Direction of travel from the static timetable (`City` or `Suburb`); can be empty |
 | `line_id` | Line number |
 | `point_ids` | List of all physical platform IDs grouped under this stop |
@@ -173,49 +176,48 @@ entities:
 
 ### STIB/MIVB card (`stib-mivb-card.js`)
 
-A custom card that lists several lines in one table, sorted by next arrival, with the official line colors, the metro/tram/bus icon, the minutes until the next two vehicles, their clock times and the service messages.
+A custom card that lists several lines in one table, sorted by next arrival, with the official line colors, the metro/tram/bus icon, the minutes until the next two vehicles, their clock times and the service messages. With a walking time it also tells you whether you can still catch the vehicle, with a red, orange or green status on the transport icon.
 
-#### How the card is installed (v2.4.5 and later)
+#### How the card is installed
 
-Nothing to copy and no resource to add by hand — the card comes with the integration:
+Nothing to copy and no resource to add by hand — the card comes with the integration (since v2.4.5):
 
-1. Install or update **STIB/MIVB** (Marketplace/HACS → Install/Update, or copy `custom_components/stib_mivb` — which now contains `www/stib-mivb-card.js` — into your `custom_components` folder) and restart Home Assistant.
-2. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module** (once; it is not added a second time afterwards).
+1. Install or update **STIB/MIVB** (Marketplace/HACS → Install/Update, or copy `custom_components/stib_mivb` — which contains `www/stib-mivb-card.js` — into your `custom_components` folder) and restart Home Assistant.
+2. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module** (once).
 3. Reload the dashboard with Ctrl+Shift+R.
 
 You can check the result in **Settings → Dashboards → ⋮ → Resources**: `/stib_mivb/stib-mivb-card.js` should be listed as a JavaScript module. If you remove it there, reloading the integration adds it back.
 
 #### Upgrading from v2.4.4 or earlier
 
-Earlier versions did not ship the card. You copied `www/stib-mivb-card.js` from the repository to `/config/www/stib-mivb-card.js` on your Home Assistant and added a `/local/stib-mivb-card.js` dashboard resource by hand. What changed:
+Earlier versions did not ship the card: you copied `www/stib-mivb-card.js` from the repository to `/config/www/stib-mivb-card.js` and added a `/local/stib-mivb-card.js` resource by hand. What changed:
 
 | | v2.4.4 and earlier | v2.4.5 and later |
 |---|---|---|
-| Card file | copied by hand from the repo to `/config/www/stib-mivb-card.js` | bundled at `custom_components/stib_mivb/www/stib-mivb-card.js`, installed with the integration |
+| Card file | copied by hand to `/config/www/stib-mivb-card.js` | bundled at `custom_components/stib_mivb/www/stib-mivb-card.js` |
 | URL the card is served from | `/local/stib-mivb-card.js` | `/stib_mivb/stib-mivb-card.js` |
-| Dashboard resource | added by hand in **Settings → Dashboards → Resources** | added automatically when the integration starts |
-| Card updated by a Marketplace/HACS update | no — had to be copied again by hand | yes, it arrives with the integration |
+| Dashboard resource | added by hand in **Settings → Dashboards → Resources** | added automatically at setup |
+| Card updated by a Marketplace/HACS update | no — copied again by hand | yes |
 
 The migration is automatic:
 
-1. Update the integration (Marketplace/HACS **Update**, or replace `custom_components/stib_mivb` with the new release) and restart Home Assistant.
-2. On startup the integration finds your existing `/local/stib-mivb-card.js` resource (also with a `?v=…` suffix) and **changes its URL in place** to `/stib_mivb/stib-mivb-card.js`. No second resource is added, and nothing in your dashboard configuration changes — `type: custom:stib-mivb-card` and its options stay the same.
+1. Update the integration (Marketplace/HACS **Update**, or replace `custom_components/stib_mivb`) and restart Home Assistant.
+2. On startup the integration finds your existing `/local/stib-mivb-card.js` resource (also with a `?v=…` suffix) and changes its URL in place to `/stib_mivb/stib-mivb-card.js`. No second resource is added and your card configuration (`type: custom:stib-mivb-card`) stays the same.
 3. Reload the dashboard with Ctrl+Shift+R.
-4. Optional: delete the old `/config/www/stib-mivb-card.js`. It is no longer served or referenced.
+4. Optional: delete `/config/www/stib-mivb-card.js`; it is no longer used.
 
-Notes:
+If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` in `configuration.yaml`), Home Assistant does not let the integration add or change a resource. Add the module yourself and remove the old `/local` entry:
 
-- If you had never added the resource by hand, it is simply added on the next start.
-- The card now guards its `customElements.define` calls, so an old manual copy that is still loaded somewhere cannot break the dashboard.
-- If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` in `configuration.yaml`), Home Assistant does not let the integration add or change a resource. Add the module yourself and remove the old `/local` entry:
+```yaml
+lovelace:
+  resources:
+    - url: /stib_mivb/stib-mivb-card.js
+      type: module
+```
 
-  ```yaml
-  lovelace:
-    resources:
-      - url: /stib_mivb/stib-mivb-card.js
-        type: module
-  ```
+**Safe to use.** A dashboard card is JavaScript that runs inside your Home Assistant session, so only install one you have read. This card makes **no network request**, stores nothing in the browser and does not run text as code: it only reads the states of your sensors and draws a table. Because the card now comes with the integration (see above), a Marketplace/HACS update replaces it together with the integration; the header of the card file lists the changes as `CHANGE n` comments if you want to review it first.  
 
+**Language.** Texts follow the Home Assistant language (French, Dutch or English). Force one with `language: fr`, `nl` or `en`.  
 
 **Example: all lines of a stop**
 
@@ -277,14 +279,130 @@ Use the real entity IDs from **Developer Tools → States** (filter on `sensor.l
 | `entity` / `entities` | — | One sensor, or a list of sensors, always shown. Each item is an entity ID or an object (see below). You need `stop`, `stop_entity` or `entities` |
 | `show_due_at` | `false` | Add a "Due at" column with clock times |
 | `show_next` | `true` | Show the following vehicle after the first one (minutes and "Due at"). `false` = first vehicle only |
+| `thresholds` | red, orange, green with a walking time; none without | Colors by how soon you must leave (with a walking time) or by how soon the vehicle comes (without). A list of `max` (minutes) and `color`, see [Colors and status](#colors-and-status) |
+| `status_on` | `icon` | Where the status color goes: `icon` (the transport icon changes color) or `dot` (a small colored dot before the time) |
+| `layout` | `auto` | `auto` (columns on a wide card, stacked on a narrow one, and the Due at column is dropped when narrow), `columns` (a separate Walk column, always) or `stacked` (the walking time and the verdict go under the destination, always) |
+| `stack_below` | `480` | Width in pixels under which `layout: auto` switches to stacked. `0` never switches |
+| `late_last` | `true` | With a walking time, lines you can still catch come first (ordered by when you must leave) and the ones you cannot catch go to the bottom. `false` keeps the plain order by arrival |
+| `show_header` | `true` | `false` hides the column headers (Line, Towards, Due in) |
+| `next_layout` | `below` | Where the following vehicle goes: `below` (a smaller line "then 14 min" under the first) or `inline` (side by side) |
+| `walk_from` | `zone.home` | Zone, person or device tracker (with latitude and longitude) the walk to the stop starts from. Giving it switches the walk feature on |
+| `walk_minutes` | none | Fixed walking time to the stop, in minutes. Wins over the distance and over `walk_entity` |
+| `walk_entity` | none | A sensor whose state is the walking minutes (for example a travel-time sensor) |
+| `walk_speed` | `4.8` | Walking speed in km/h, used with the straight-line distance |
+| `walk_detour` | `1.3` | Factor for streets being longer than a straight line |
+| `walk_buffer` | `1` | Extra minutes of safety margin added to the walking time (time to put your shoes on, cross the street) |
+| `show_walk` | `true` | Show the **Walk** column (or the walk line with `layout: stacked`). `false` hides it. `walk: false` does the same, and `walk: true` switches the walk feature on with the distance from `zone.home` |
+| `language` | `auto` | `auto` (Home Assistant language), `fr`, `nl` or `en` |
+| `max_rows` | all | Show at most this many lines (the soonest ones) |
+| `hide_unreachable` | `false` | Hide lines you can no longer catch (needs a walking time) |
+| `size` | `normal` | `compact`, `normal` or `large` (large is meant for a wall screen) |
 | `time_format` | Home Assistant profile | `24` (23:59) or `12` (11:59 PM) for the "Due at" column |
-| `show_messages` | `false` | Show service messages under the table |
+| `show_messages` | `false` | Show service messages under the table, after a separator, with a small "Service info" title and a tinted box so they read as a remark |
 | `show_stop` | `false` | Show the stop name under the destination (useful when mixing stops) |
 | `show_type` | `false` | Write "Type" above the icon column |
 | `show_icon` | `true` | Show the metro/tram/bus icon column |
-| `sort` | `true` | Sort rows by next arrival; `false` keeps your order |
+| `sort` | `true` | Sort rows by next arrival (with a walking time: see `late_last`); `false` keeps your order |
 
-**Options per entity** (all optional)
+#### Colors and status
+
+With a walking time, the card colors the **transport icon** (or a small dot with `status_on: dot`) by how many whole minutes you have left before you must leave (the vehicle's minutes, minus the walk, minus the margin):
+
+| Minutes left | Color | Meaning |
+|---|---|---|
+| 0 or 1 | red | just in time, leave now |
+| 2 or 3 | orange | small margin |
+| more than 3 | green | no rush |
+| none (missed) | grey, the line is dimmed | too late, you will not catch it |
+
+These are the defaults, no setting needed. Without a walking time nothing is colored unless you give `thresholds`; then the minutes of the vehicle are tested instead. Your own `thresholds` always replace the defaults. The first entry that fits wins, starting from the smallest `max`. `color` can be a hex value (`#d32f2f` or `d32f2f`), a color name, `rgb(...)` or a theme variable such as `var(--warning-color)`.
+
+```yaml
+type: custom:stib-mivb-card
+stop: MADOU
+thresholds:
+  - max: 2            # 2 minutes or less
+    color: "#d32f2f"
+  - max: 5
+    color: orange
+  - max: 15
+    color: "var(--success-color)"
+```
+
+#### Can I catch it? (walking time)
+
+The card can work out how long you need to walk to the stop and tell you whether to go now, take the next vehicle, or that you are too late. It uses the exact passage times of the first and the second vehicle when the sensor gives them (`current_passage`, `next_passage`), and the rounded minutes otherwise. The card redraws itself every 30 seconds, so the figures stay right even when no sensor changes.
+
+```yaml
+type: custom:stib-mivb-card
+stop: MADOU
+walk_from: person.me     # zone, person or device tracker; default zone.home
+walk_buffer: 1           # one minute of margin (the default)
+show_due_at: true
+```
+
+The walking time is taken, in this order, from `walk_minutes`, from the state of `walk_entity`, or from the straight-line distance between `walk_from` and the stop (multiplied by `walk_detour`, divided by `walk_speed`). An option given on one sensor entry (see [Options per entity](#options-per-entity-all-optional)) wins over the card-level value, in the same order (`walk_minutes`, then `walk_entity`, then `walk_from`). With `walk_from: person.me` the time follows you around, so it is right wherever you are, but it also changes when you are not at home, so the card is then less stable on a shared screen. For a stable and exact time, time the walk once and use `walk_minutes`, or point `walk_entity` at a travel-time sensor.
+
+A new **Walk** column shows the walking time and a verdict for each line (here in English; the card uses your language). With `layout: stacked` the same information sits in small text under the destination instead of a column, which keeps a phone screen readable:
+- **leave in 3′** or **leave now**: you can catch the first vehicle.
+- **Next one: leave in 4′**: you would miss the first vehicle (it is struck through) and can catch the second one (highlighted).
+- **Too late**: you can catch neither of the two. The STIB API only gives two vehicles per line and stop. Add `hide_unreachable: true` to hide such lines.
+
+The verdict is in whole minutes, rounded down, with 3 seconds of tolerance.
+
+#### On a phone
+
+```yaml
+type: custom:stib-mivb-card
+stop: MADOU
+layout: stacked          # walk info under the destination
+show_header: false       # no column headers
+show_due_at: false       # no clock times
+show_messages: true
+```
+
+Since v2.4.5, `layout` is `auto` by default: on a card narrower than 480 px the card becomes stacked by itself and drops the "Due at" column, so the settings above are only needed to force the look on a wide card.
+
+The following vehicle is written under the first one ("then 14 min"). When you cannot catch the first one, it is struck through and the following one is shown in bold.
+
+#### Changing buses or metro (a connection)
+
+A stop where you are already standing, for example after a metro ride, needs no walking time. Just do not give any walking option to that card: it then shows the plain passages. Use one card per leg of the trip. First the leg you walk to:
+
+```yaml
+type: custom:stib-mivb-card
+title: BELGICA
+walk_from: zone.school         # walk from the school to the metro
+entities:
+  - sensor.line_6_belgica_roi_baudouin
+```
+
+Then the connection, with no walking option:
+
+```yaml
+type: custom:stib-mivb-card
+title: HEYSEL
+entities:
+  - sensor.line_83_heysel_val_maria
+  - sensor.line_7_heysel_vanderkindere
+```
+
+The walking time can also be given for one sensor only, with `walk_minutes`, `walk_entity` or `walk_from` in its entry (see [Options per entity](#options-per-entity-all-optional)); it overrides the card-level value for that line.
+
+The distance is an estimate, not a route. Use `walk_minutes` if you know the real time.
+
+#### A wall screen or a short list
+
+```yaml
+type: custom:stib-mivb-card
+stop: MADOU
+size: large              # compact | normal | large
+max_rows: 4              # only the four soonest lines
+walk_minutes: 5
+hide_unreachable: true
+```
+
+#### Options per entity (all optional)
 
 | Option | Description |
 |---|---|
@@ -294,13 +412,49 @@ Use the real entity IDs from **Developer Tools → States** (filter on `sensor.l
 | `text_color` | Override the badge text color |
 | `line` | Override the line number shown in the badge |
 | `destination` | Override the destination text |
+| `walk_minutes` | Fixed walking time for this line at this stop, in minutes (overrides the card-level walking options) |
+| `walk_entity` | Sensor whose state is the walking minutes for this line (overrides the card-level value) |
+| `walk_from` | Zone, person or device tracker to measure the distance from for this line (overrides the card-level value) |
 
-**How the times are calculated**
+#### How the times are calculated
 
-- **Due in**: the first value is the sensor state (minutes to the next vehicle). The second is computed in the browser from `next_passage`. The card has no timer of its own and refreshes when the sensors update, so values can lag by up to one polling interval.  
+- **Due in**: the first value is the sensor state (minutes to the next vehicle). The second is computed in the browser from `next_passage`. The card redraws itself every 30 seconds and also when a sensor updates, and with `current_passage` and `next_passage` it works from the exact times, so the minutes stay right between two polls of the API.  
 - **Due at**: the first time is the sensor's `current_passage`; the second is `next_passage`. If `current_passage` is missing, the first time is estimated from the minutes and can be off by about a minute.  
 
 ---
+
+## Development
+
+The card has no build step: `custom_components/stib_mivb/www/stib-mivb-card.js` is the file. The places added to the original card are marked with `CHANGE n` comments in its header, and the card version is noted there too (5.2.3 in this release). Check the JavaScript syntax with `node --check custom_components/stib_mivb/www/stib-mivb-card.js` and the Python with `python3 -m py_compile custom_components/stib_mivb/*.py`. The repository has no automated test suite.
+
+## Changelog
+
+### v2.5.0
+
+**Integration**
+
+- **A failed refresh now makes the sensors `unavailable`.** When the real-time download fails (network or API error, or the download stops before all rows are in), the previous waiting-times cache is kept instead of being replaced with partial data, the coordinator update fails and the sensors show `unavailable` until the next successful refresh — instead of every sensor silently showing `unknown`. (`api.py`, `__init__.py`)
+- **`destination` is the real-time destination.** The attribute now shows the destination of the next real-time passage (short-turns included, in the language chosen at setup) and falls back to the canonical destination from the static timetable when there is no real-time data. Sensor names and unique IDs still use the canonical destination. (`sensor.py`)
+
+**Card (`stib-mivb-card.js`, v5.2.3)**
+
+Compared with the previous card in this repository (v2.4.5), the card adds:
+
+- A walking time to the stop and a verdict per line: "leave in 3′", "Next one: leave in 4′" (the first vehicle is struck through, the second highlighted) or "Too late". The walking time comes from `walk_minutes`, `walk_entity`, or the distance from `walk_from` (`walk_speed`, `walk_detour`), with `walk_buffer` minutes of margin. All of these can also be set per entity in `entities:`.
+- Colours by time left: `thresholds` (smallest `max` that fits wins) and `status_on: icon` (default) or `dot`. With a walking time the defaults are red / orange / green and grey + dimmed for "too late"; lines you can still catch come first (`late_last`).
+- French, Dutch and English card texts (`language`, default: the Home Assistant language).
+- Exact timing from `current_passage` and `next_passage`, and a redraw every 30 seconds.
+- Phone-friendly layout: `layout: auto|columns|stacked`, `stack_below`, `show_header`; the following vehicle as "then 14 min" (`next_layout: below|inline`); a tinted service-message box.
+- Display options `max_rows`, `hide_unreachable`, `size`.
+- Visual editor: list of sensors with a walking time per line, the new options, and French labels when Home Assistant is in French.
+- Safety: all text is escaped, colours are validated, the icon is chosen from a fixed list, and the file is wrapped so it can be loaded twice without a SyntaxError.
+
+All options are described in the [Lovelace card](#lovelace-card) section.
+
+### v2.4.5
+
+- The dashboard card ships with the integration (`custom_components/stib_mivb/www/stib-mivb-card.js`), is served at `/stib_mivb/stib-mivb-card.js` and registered as a Lovelace resource at setup; an existing `/local/stib-mivb-card.js` resource is migrated automatically.
+- `manifest.json`: `http` declared as a dependency and `lovelace` as an after-dependency (hassfest).
 
 ## Data sources
 
@@ -344,7 +498,7 @@ After setup, go to **Settings → Devices & Services → STIB/MIVB → Configure
 
 - **The card shows `?`** — the entity ID in the card config does not exist; copy it from Developer Tools → States.  
 - **The card shows `–`** — the sensor is `unavailable` or `unknown`.  
-- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded. Open **Settings → Dashboards → ⋮ → Resources** and check that `/stib_mivb/stib-mivb-card.js` is listed as a JavaScript module; reloading the integration re-adds it. Then reload the dashboard with Ctrl+Shift+R. If you use YAML-defined resources, add the module in `configuration.yaml` as shown in [Lovelace card](#lovelace-card).  
+- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded. Open **Settings → Dashboards → ⋮ → Resources** and check that `/stib_mivb/stib-mivb-card.js` is listed as a JavaScript module; reloading the integration re-adds it. Then reload the dashboard with Ctrl+Shift+R. If you use YAML-defined resources, add the module in `configuration.yaml` as shown in [Upgrading from v2.4.4 or earlier](#upgrading-from-v244-or-earlier).  
 
 ---
 
@@ -361,3 +515,4 @@ MIT
 [user_profile]: https://github.com/yzaraoui
 [marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [marketplace-link]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=yzaraoui&repository=ha-stib-mivb&category=integration
+

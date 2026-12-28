@@ -196,12 +196,14 @@ class StibMivbCoordinator(DataUpdateCoordinator):
         groups = self.entry.data.get(CONF_STOP_GROUPS, [])
         data: dict = {}
 
-        # Single bulk fetch for the entire network — one API call per refresh.
+        # Single bulk fetch for the entire network.
         try:
             await self.client.refresh_waiting_times_cache()
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("WaitingTimes bulk refresh failed: %s", err)
-            # Keep going — per-group filtering will use the previous cache
+            # The client keeps its previous cache. Failing the update marks the
+            # sensors unavailable (last_update_success = False) until the API is
+            # reachable again, instead of showing stale data as if it were current.
+            raise UpdateFailed(f"WaitingTimes refresh failed: {err}") from err
 
         # Service messages change rarely: refresh at most every few minutes.
         # refresh_messages() handles its own errors and keeps the old messages.

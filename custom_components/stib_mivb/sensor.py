@@ -154,10 +154,12 @@ class StibMivbSensor(CoordinatorEntity[StibMivbCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return rich attributes."""
         p = self._current_passage
-        dest = (
-            self._dest_fr if self._language == LANGUAGE_FRENCH
-            else self._dest_nl
-        )
+        # destination: the real-time destination (short-turns included) in the
+        # chosen language, falling back to the canonical static destination.
+        if self._language == LANGUAGE_FRENCH:
+            dest = p.get("rt_dest_fr") or self._dest_fr
+        else:
+            dest = p.get("rt_dest_nl") or self._dest_nl or self._dest_fr
         current_passage_ts = p.get("current_passage")
         next_passage_ts = p.get("next_passage")
         next_passage_minutes = self.coordinator.client._minutes_until(next_passage_ts)

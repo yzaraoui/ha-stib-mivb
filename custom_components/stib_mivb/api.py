@@ -233,6 +233,11 @@ class StibMivbApiClient:
         request per line or per point ID.  All per-stop filtering is then done
         client-side against this cache — so the total API cost is 1 request per
         refresh regardless of how many stops or lines are monitored.
+
+        The cache is replaced only when the whole dataset was downloaded. On a
+        network or API error the previous cache is kept (so the last known data
+        stays usable) and the error is raised so the coordinator marks the
+        update as failed and the sensors become unavailable.
         """
         PAGE = 1000  # maximise rows per request to minimise round-trips
         offset = 0
@@ -247,8 +252,10 @@ class StibMivbApiClient:
                     params={"limit": PAGE, "offset": offset},
                 )
             except Exception as err:  # noqa: BLE001
-                _LOGGER.warning("WaitingTimes bulk fetch failed at offset %d: %s", offset, err)
-                break
+                _LOGGER.warning(
+                    "WaitingTimes fetch failed at offset %d: %s", offset, err
+                )
+                raise
 
             results = data.get("results", [])
             total = data.get("total_count", 0)
@@ -263,8 +270,12 @@ class StibMivbApiClient:
             offset += len(results)
             _LOGGER.debug("WaitingTimes cache: %d/%d rows loaded", offset, total)
 
-            if not results or offset >= total:
+            if offset >= total:
                 break
+            if not results:
+                raise ValueError(
+                    f"WaitingTimes returned no rows at offset {offset} of {total}"
+                )
 
         _LOGGER.debug("WaitingTimes cache complete — %d point IDs indexed", len(cache))
         self._rt_cache: dict[str, list[dict]] = cache
