@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import StibMivbApiClient
+from .card import async_register_card
 from .const import (
     CONF_API_KEY,
     CONF_SCAN_INTERVAL,
@@ -59,6 +60,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise ConfigEntryNotReady("API key validation returned no data")
     except aiohttp.ClientError as err:
         raise ConfigEntryNotReady(f"Cannot connect to STIB/MIVB API: {err}") from err
+
+    # Ship the dashboard card with the integration: serve it from
+    # custom_components/stib_mivb/www and add it as a Lovelace resource once.
+    await async_register_card(hass)
 
     scan_interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
 

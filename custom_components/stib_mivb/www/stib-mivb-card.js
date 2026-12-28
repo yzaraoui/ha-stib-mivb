@@ -418,13 +418,20 @@ class STIBMIVBCardEditor extends HTMLElement {
     this._form.data = data;
   }
 }
-customElements.define("stib-mivb-card-editor", STIBMIVBCardEditor);
+// Guarded: the card may be loaded twice (bundled resource + a manual /local copy)
+if (!customElements.get("stib-mivb-card-editor")) {
+  customElements.define("stib-mivb-card-editor", STIBMIVBCardEditor);
+}
 
-customElements.define("stib-mivb-card", STIBMIVBCard);
+if (!customElements.get("stib-mivb-card")) {
+  customElements.define("stib-mivb-card", STIBMIVBCard);
+}
 
 window.customCards = window.customCards || [];
-window.customCards.push({
-  type: "stib-mivb-card",
-  name: "STIB/MIVB card",
-  description: "Waiting times for danito/hacs-stib-mivb sensors",
-});
+if (!window.customCards.some((c) => c.type === "stib-mivb-card")) {
+  window.customCards.push({
+    type: "stib-mivb-card",
+    name: "STIB/MIVB card",
+    description: "Waiting times for danito/hacs-stib-mivb sensors",
+  });
+}

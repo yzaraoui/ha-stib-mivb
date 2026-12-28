@@ -20,7 +20,7 @@ This repository contains two parts that work together:
 | Part | Location | What it does |
 |---|---|---|
 | **Integration** | `custom_components/stib_mivb/` | Creates one sensor per line at each stop, with waiting times, line colors and types, and service messages. Installed from the Marketplace (HACS). |
-| **Lovelace card** (`stib-mivb-card`) | `www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes and clock times, and service messages. Installed by hand, see [Lovelace card](#lovelace-card). |
+| **Lovelace card** (`stib-mivb-card`) | `custom_components/stib_mivb/www/stib-mivb-card.js` | A dashboard card that shows several lines in one table with colored line badges, minutes and clock times, and service messages. Shipped inside the integration and registered as a dashboard resource at setup, see [Lovelace card](#lovelace-card). |
 
 The card is optional. The sensors also work with any standard Home Assistant card.
 
@@ -80,7 +80,7 @@ To add it by hand: **Marketplace → ⋮ → Custom repositories**, paste `https
 
 For a manual installation, copy `custom_components/stib_mivb` from the latest release into the `custom_components` folder of your Home Assistant configuration directory, and restart Home Assistant.
 
-The Marketplace installs the **integration** only. To use the **`stib-mivb-card`** dashboard card, install it separately as described in [Lovelace card](#lovelace-card).
+The Marketplace installs the integration, which includes the **`stib-mivb-card`** dashboard card. The card is served by the integration and its dashboard resource is added automatically at setup, see [Lovelace card](#lovelace-card).
 
 > If you previously installed another STIB/MIVB integration that uses the same `stib_mivb` domain (for example the original `danito/hacs-stib-mivb`), remove it first. Two copies cannot be installed at the same time.
 
@@ -177,10 +177,18 @@ A custom card that lists several lines in one table, sorted by next arrival, wit
 
 **Install**
 
-1. Copy `www/stib-mivb-card.js` from this repository to `/config/www/stib-mivb-card.js` on your Home Assistant.  
-2. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**.  
-3. Enter `/local/stib-mivb-card.js` and choose type **JavaScript module**.  
-4. Reload the dashboard (Ctrl+Shift+R). If you replace the file later, add a version to the URL (for example `/local/stib-mivb-card.js?v=2`) so the browser does not use an old cached copy.  
+The card comes with the integration — nothing to copy and no resource to add by hand. When the integration starts it serves the card at `/stib_mivb/stib-mivb-card.js` and adds that URL to **Settings → Dashboards → ⋮ → Resources** as a **JavaScript module**. After installing or updating the integration, reload the dashboard with Ctrl+Shift+R.
+
+- If you added the card by hand before (a `/local/stib-mivb-card.js` resource), the existing resource is updated to the bundled URL instead of a second one being added. You can delete the old copy from `/config/www`.
+- If your Lovelace resources are defined in YAML (`resources:` under `lovelace:` in `configuration.yaml`), Home Assistant does not let the integration add one. Add it yourself:
+
+  ```yaml
+  lovelace:
+    resources:
+      - url: /stib_mivb/stib-mivb-card.js
+        type: module
+  ```
+
 
 **Example: all lines of a stop**
 
@@ -309,7 +317,7 @@ After setup, go to **Settings → Devices & Services → STIB/MIVB → Configure
 
 - **The card shows `?`** — the entity ID in the card config does not exist; copy it from Developer Tools → States.  
 - **The card shows `–`** — the sensor is `unavailable` or `unknown`.  
-- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded; check the URL and type of the dashboard resource, then reload with Ctrl+Shift+R.  
+- **"Custom element doesn't exist: stib-mivb-card"** — the resource is not loaded. Open **Settings → Dashboards → ⋮ → Resources** and check that `/stib_mivb/stib-mivb-card.js` is listed as a JavaScript module; reloading the integration re-adds it. Then reload the dashboard with Ctrl+Shift+R. If you use YAML-defined resources, add the module in `configuration.yaml` as shown in [Lovelace card](#lovelace-card).  
 
 ---
 
